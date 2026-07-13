@@ -39,35 +39,136 @@ lenis.on('scroll', ({ scroll }) => {
     }
 });
 
-// Custom Cursor Logic (Disable on mobile)
+// Custom Wave Cursor (Disable on mobile)
 if (window.innerWidth > 992) {
-    const cursor = document.querySelector('.cursor');
-    const follower = document.querySelector('.cursor-follower');
+    const canvas = document.getElementById('cursor-canvas');
+    const ctx = canvas.getContext('2d');
+    const cursorDot = document.querySelector('.cursor-dot');
+
+    // Resize canvas to fill viewport
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // Wave/Ripple system
+    const waves = [];
+    let mouseX = -100, mouseY = -100;
+    let lastSpawnX = -100, lastSpawnY = -100;
+    const SPAWN_DISTANCE = 30; // Minimum px between wave spawns
+    const MAX_WAVES = 25;
+
+    class Wave {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.radius = 3;
+            this.maxRadius = 45 + Math.random() * 20;
+            this.opacity = 0.5;
+            this.lineWidth = 2;
+            this.speed = 1.2 + Math.random() * 0.6;
+            this.hue = 270 + Math.random() * 30; // purple range matching accent
+        }
+
+        update() {
+            this.radius += this.speed;
+            const progress = this.radius / this.maxRadius;
+            this.opacity = 0.5 * (1 - progress * progress);
+            this.lineWidth = 2 * (1 - progress);
+        }
+
+        draw(ctx) {
+            if (this.opacity <= 0) return;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.strokeStyle = `hsla(${this.hue}, 65%, 65%, ${this.opacity})`;
+            ctx.lineWidth = this.lineWidth;
+            ctx.stroke();
+
+            // Inner glow ring
+            if (this.opacity > 0.15) {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2);
+                ctx.strokeStyle = `hsla(${this.hue}, 80%, 80%, ${this.opacity * 0.4})`;
+                ctx.lineWidth = this.lineWidth * 0.5;
+                ctx.stroke();
+            }
+        }
+
+        isDead() {
+            return this.radius >= this.maxRadius;
+        }
+    }
+
+    function spawnWave(x, y) {
+        if (waves.length >= MAX_WAVES) {
+            waves.shift();
+        }
+        waves.push(new Wave(x, y));
+    }
 
     document.addEventListener('mousemove', (e) => {
-        gsap.to(cursor, {
-            x: e.clientX,
-            y: e.clientY,
-            duration: 0,
-            ease: 'none'
-        });
-        
-        gsap.to(follower, {
-            x: e.clientX,
-            y: e.clientY,
-            duration: 0.1,
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+
+        // Move the dot cursor
+        gsap.to(cursorDot, {
+            x: mouseX,
+            y: mouseY,
+            duration: 0.08,
             ease: 'power2.out'
         });
+
+        // Spawn wave if moved enough distance
+        const dx = mouseX - lastSpawnX;
+        const dy = mouseY - lastSpawnY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > SPAWN_DISTANCE) {
+            spawnWave(mouseX, mouseY);
+            lastSpawnX = mouseX;
+            lastSpawnY = mouseY;
+        }
     });
 
-    // Cursor Hover Effects
+    // Click spawns a larger burst of waves
+    document.addEventListener('click', () => {
+        for (let i = 0; i < 3; i++) {
+            const wave = new Wave(mouseX, mouseY);
+            wave.maxRadius = 60 + i * 25;
+            wave.speed = 1.8 + i * 0.4;
+            wave.opacity = 0.6;
+            waves.push(wave);
+        }
+    });
+
+    // Animation loop
+    function animateWaves() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        for (let i = waves.length - 1; i >= 0; i--) {
+            waves[i].update();
+            waves[i].draw(ctx);
+
+            if (waves[i].isDead()) {
+                waves.splice(i, 1);
+            }
+        }
+
+        requestAnimationFrame(animateWaves);
+    }
+    animateWaves();
+
+    // Cursor hover effects on interactive elements
     const hoverElements = document.querySelectorAll('a, button, .work-image-wrapper, .cta-btn');
     hoverElements.forEach(el => {
         el.addEventListener('mouseenter', () => {
-            cursor.classList.add('hover');
+            cursorDot.classList.add('hover');
         });
         el.addEventListener('mouseleave', () => {
-            cursor.classList.remove('hover');
+            cursorDot.classList.remove('hover');
         });
     });
 }
